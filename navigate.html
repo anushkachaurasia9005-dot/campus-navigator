@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Campus Node Explorer</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css"/>
+
+<style>
+body{
+font-family: Arial;
+margin:0;
+background:#eef2f7;
+text-align:center;
+}
+
+#map{
+height:65vh;
+width:92%;
+margin:10px auto;
+border-radius:14px;
+box-shadow:0 10px 25px rgba(0,0,0,0.2);
+}
+
+.panel{
+display:flex;
+justify-content:center;
+gap:10px;
+flex-wrap:wrap;
+margin:10px;
+}
+
+button{
+padding:10px 14px;
+border:none;
+background:#2563eb;
+color:white;
+border-radius:8px;
+cursor:pointer;
+}
+
+button:hover{
+background:#1e40af;
+}
+
+#infoBox{
+width:92%;
+margin:10px auto;
+background:white;
+padding:10px;
+border-radius:10px;
+box-shadow:0 5px 15px rgba(0,0,0,0.1);
+text-align:left;
+font-size:14px;
+}
+
+.step{
+padding:5px;
+border-bottom:1px solid #eee;
+}
+
+/* SMALL IMAGE */
+#placeImg{
+width:180px;
+border-radius:10px;
+margin-top:10px;
+display:none;
+cursor:pointer;
+transition:0.3s;
+}
+
+#placeImg:hover{
+transform:scale(1.05);
+}
+
+/* FULLSCREEN MODAL */
+#imgModal{
+display:none;
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:rgba(0,0,0,0.9);
+justify-content:center;
+align-items:center;
+z-index:9999;
+}
+
+#imgModal img{
+max-width:90%;
+max-height:80%;
+border-radius:10px;
+box-shadow:0 0 20px black;
+}
+
+#closeBtn{
+position:absolute;
+top:20px;
+right:25px;
+font-size:30px;
+color:white;
+cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h3 id="title">Navigation</h3>
+
+<div class="panel">
+<button onclick="startNavigation()">🚀 Start Navigation</button>
+<button onclick="toggleFollow()">📍 Follow ON/OFF</button>
+<button onclick="recenter()">🎯 Recenter</button>
+<button onclick="goBack()">⬅ Back</button>
+</div>
+
+<div id="map"></div>
+
+<div id="infoBox">
+<b>🧭 Directions</b>
+<div id="steps">Click Start Navigation</div>
+
+<!-- IMAGE -->
+<img id="placeImg" onclick="openImage()">
+</div>
+
+<!-- FULLSCREEN IMAGE MODAL -->
+<div id="imgModal">
+<span id="closeBtn" onclick="closeImage()">✖</span>
+<img id="fullImg">
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
+
+<script>
+
+let params = new URLSearchParams(window.location.search);
+let place = params.get("place")?.toLowerCase();
+
+let start = [26.9520, 81.0970];
+
+// LOCATIONS
+let locations = {
+  admin_ground:[26.951946,81.097704],
+  administrative_block:[26.951311,81.098447],
+  anubhuti_ground:[26.953127,81.098798],
+  atm:[26.951568,81.098197],
+  b1:[26.952278,81.097446],
+  b2:[26.952678,81.096929],
+  b3:[26.953307,81.097915],
+  b4:[26.953076,81.098450],
+  b5:[26.955001,81.096666],
+  b6:[26.954739,81.096831],
+  b7:[26.953289,81.097679],
+  badminton_court:[26.954774,81.096653],
+  basketball_court:[26.952926,81.097176],
+  boys_hostel:[26.955605,81.096921],
+  canteen:[26.953456,81.096945],
+  girls_hostel:[26.955866,81.096444],
+  health_centre:[26.952480,81.097331],
+  kabbadi_area:[26.951932,81.097707],
+  mansarowar:[26.953737,81.096550],
+  open_gym:[26.953271,81.096802],
+  parking:[26.952346,81.097386],
+  sports_office:[26.952534,81.097321],
+  srmu_gate:[26.951116,81.098639],
+  stationary:[26.953123,81.096626],
+  tennis_court:[26.953166,81.098815],
+  volleyball_court:[26.952081,81.097527],
+  hod_dcsis:[26.953279,81.097751],
+  hod_imce:[26.953133,81.097751],
+  hod_ibst:[26.952472,81.097605],
+  college_reception:[26.951732,81.098298],
+};
+ let names = {
+  hod_dcsis: "👨‍💻 HOD DCSIS (B3 - Room 203)",
+  hod_imce: "🎓 HOD IMCE (B4 - Room 111)",
+  hod_ibst: "📊 HOD IBST (B1 - Room 005)",
+  college_reception: "🏢 College Reception"
+};
+
+let destination = locations[place];
+
+// TITLE
+document.getElementById("title").innerText =
+destination ? "Route to " + (names[place] || place.replaceAll("_"," ")) : "Invalid Location";
+
+// IMAGE HANDLING
+let img = document.getElementById("placeImg");
+
+if(place){
+let path = `images/${place}.jpeg`;
+
+img.src = path;
+
+img.onload = () => {
+img.style.display = "block";
+};
+
+img.onerror = () => {
+
+img.src = `images/${place}.jpeg`;
+
+img.onload = () => {
+img.style.display = "block";
+};
+
+img.onerror = () => {
+img.style.display = "none";
+};
+};
+}
+else{
+img.style.display = "none";
+}
+
+// FULLSCREEN OPEN
+function openImage(){
+let modal = document.getElementById("imgModal");
+let fullImg = document.getElementById("fullImg");
+
+if(img.src){
+fullImg.src = img.src;
+modal.style.display = "flex";
+}
+}
+
+// CLOSE IMAGE
+function closeImage(){
+document.getElementById("imgModal").style.display = "none";
+}
+
+// MAP
+let map = L.map('map').setView(start, 17);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+attribution:'© OpenStreetMap'
+}).addTo(map);
+
+// MARKERS
+L.marker(start).addTo(map).bindPopup("Start");
+
+if(destination){
+let names = {
+  hod_dcsis: "👨‍💻 HOD DCSIS (B3 - Room 203)",
+  hod_imce: "🎓 HOD IMCE (B4 - Room 111)",
+  hod_ibst: "📊 HOD IBST (B1 - Room 005)",
+  college_reception: "🏢 College Reception"
+};
+
+L.marker(destination)
+  .addTo(map)
+  .bindPopup(names[place] || "Destination");
+map.setView(destination,18);
+}
+
+// GLOBALS
+let userMarker;
+let routeLine;
+let watchId = null;
+let follow = true;
+
+// ROUTE
+function drawRoute(lat, lng, isInsideCampus){
+  document.getElementById("steps").innerHTML =
+    (isInsideCampus ? "📍 Navigating inside campus..." : "🚗 Navigating to campus...");
+
+if(!destination) return;
+
+let mode = isInsideCampus ? "foot" : "driving";
+
+fetch(`https://router.project-osrm.org/route/v1/${mode}/${lng},${lat};${destination[1]},${destination[0]}?overview=full&geometries=geojson`)
+.then(res=>res.json())
+.then(data=>{
+  
+ if(!data.routes || !data.routes.length){
+  document.getElementById("steps").innerHTML = "❌ Route not found";
+  return;
+}
+
+let route = data.routes[0];
+
+let distance = (route.distance / 1000).toFixed(2);
+let time = (route.duration / 60).toFixed(1);
+
+// ❌ if route fails → fallback to gate
+if(!data.routes || !data.routes.length){
+
+let gate = locations["srmu_gate"];
+
+fetch(`https://router.project-osrm.org/route/v1/foot/${gate[1]},${gate[0]};${destination[1]},${destination[0]}?overview=full&geometries=geojson`)
+.then(res=>res.json())
+.then(data2=>{
+
+if(!data2.routes?.length) return;
+
+let coords = data2.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]);
+
+if(routeLine) map.removeLayer(routeLine);
+
+routeLine = L.polyline(coords,{weight:5}).addTo(map);
+
+});
+
+return;
+}
+
+// ✅ normal route
+let coords = data.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]);
+
+coords.push(destination);
+
+if(routeLine) map.removeLayer(routeLine);
+
+routeLine = L.polyline(coords,{weight:5}).addTo(map);
+
+// steps
+let stepsHTML = "";
+data.routes[0].legs[0].steps.forEach(s=>{
+stepsHTML += `<div class="step">➡ ${s.maneuver?.instruction || "Go straight"}</div>`;
+});
+
+document.getElementById("steps").innerHTML =
+  `<b>Distance:</b> ${distance} km <br>
+   <b>Time:</b> ${time} mins <hr>` + stepsHTML;
+
+});
+}
+
+// START NAVIGATION
+function startNavigation(){
+
+if(!destination){
+alert("Select valid location");
+return;
+}
+
+if(watchId){
+  navigator.geolocation.clearWatch(watchId);
+}
+
+watchId = navigator.geolocation.watchPosition((pos)=>{
+let lat = pos.coords.latitude;
+let lng = pos.coords.longitude;
+
+// 📍 CAMPUS CENTER
+let campusLat = 26.9531;
+let campusLng = 81.0975;
+
+// 📏 distance check (approx)
+let isInsideCampus =
+  Math.abs(lat - campusLat) < 0.002 &&
+  Math.abs(lng - campusLng) < 0.002;
+// 🔥 IF OUTSIDE → normal route (long)
+if(!isInsideCampus){
+  drawRoute(lat, lng, isInsideCampus);
+}
+else{
+  // 🔥 IF INSIDE → smooth moving route
+  drawRoute(lat, lng, isInsideCampus);
+
+  // zoom in for campus experience
+  map.setZoom(18);
+}
+
+if(!userMarker){
+userMarker = L.marker([lat,lng]).addTo(map).bindPopup("📍 You are here");
+}
+else{
+userMarker.setLatLng([lat,lng]);
+}
+
+if(follow){
+map.panTo([lat,lng]);
+}
+
+// try route from user location first
+// update route every few seconds (smooth movement)
+if(!window.lastUpdate || Date.now() - window.lastUpdate > 3000){
+  drawRoute(lat, lng, isInsideCampus);
+  window.lastUpdate = Date.now();
+}
+// fallback (if needed later)
+
+},
+(err)=>alert("📍 Please allow location access for navigation"),
+{enableHighAccuracy:true});
+
+alert("Navigation Started 🚀");
+}
+ 
+// FOLLOW
+function toggleFollow(){
+follow = !follow;
+alert(follow ? "Follow ON" : "Follow OFF");
+}
+
+// RECENTER
+function recenter(){
+if(userMarker){
+map.flyTo(userMarker.getLatLng(),18);
+}
+}
+function goBack(){
+  window.history.back();
+}
+
+</script>
+
+</body>
+</html>
